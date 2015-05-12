@@ -2,6 +2,7 @@
 #include "GP2Y0E03.h"
 
 DigitalOut  led( LED1 );
+DigitalOut  vitalsign( LED4 );
 AnalogIn    key0( p19 );
 AnalogOut   ao( p18 );
 
@@ -27,7 +28,7 @@ float           base_tone;
 enum Tone_list {
     Tone_A      = 0,
     Tone_Ais,
-    Tone_B,
+    Tone_H,
     Tone_C,
     Tone_Cis,
     Tone_D,
@@ -44,9 +45,9 @@ void out_sample();
 
 int main()
 {
-
     float   ai;
-
+    int     count   = 0;
+    
     init();
 
     while(1) {
@@ -65,6 +66,8 @@ int main()
             led = 0;
 
         wait( 0.001 );
+        
+        vitalsign   = (count++ >> 8) & 0x1;
     }
 }
 
@@ -88,6 +91,9 @@ void init( void )
 
 void out_sample()
 {
+    if ( amp < 0.05 )
+        return;
+        
     ao      = 0.5 + (amp * ((float)sample[ count % N_SAMPLES  ] / 65536.0));
     count  += (int)(base_tone * ci);
 }
