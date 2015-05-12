@@ -46,7 +46,7 @@ void out_sample();
 int main()
 {
     float   ai;
-    int     count   = 0;
+    int     vc  = 0;
     
     init();
 
@@ -65,21 +65,21 @@ int main()
         else
             led = 0;
 
-        wait( 0.001 );
+        wait( 0.01 );
         
-        vitalsign   = (count++ >> 8) & 0x1;
+        vitalsign   = (vc++ >> 4) & 0x1;
     }
 }
 
 void init( void )
 {
-#if 1
+#if 0
     for ( int i = 0; i < N_SAMPLES; i++ ) {
         sample[ i ] = (short)(32767.0 * sin( 2 * PI * ((float)i / (float)N_SAMPLES) ));
     }
 #else
     for ( int i = 0; i < N_SAMPLES; i++ ) {
-        sample[ i ] = (float)i / (float)N_SAMPLES;
+        sample[ i ] = (short)(32767.0 * (float)i / (float)N_SAMPLES);
     }
 #endif
 
@@ -90,10 +90,7 @@ void init( void )
 }
 
 void out_sample()
-{
-    if ( amp < 0.05 )
-        return;
-        
+{        
     ao      = 0.5 + (amp * ((float)sample[ count % N_SAMPLES  ] / 65536.0));
     count  += (int)(base_tone * ci);
 }
