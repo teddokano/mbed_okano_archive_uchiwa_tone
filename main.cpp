@@ -1,20 +1,19 @@
 #include "mbed.h"
-#include "GP2Y0E03.h"
+#include "MjGP2Y0E03.h"
 
 DigitalOut  led( LED1 );
 DigitalOut  vitalsign( LED4 );
 AnalogIn    key0( p19 );
 AnalogOut   ao( p18 );
 
-I2C i2c( p28, p27 );
-GP2Y0E03 distanceSensor(&i2c, 0x80);
+I2C         i2c( p28, p27 );
+MjGP2Y0E03  distanceSensor(&i2c, 0x80);
 
 #define PI          3.14159265
 #define K           3.0
-#define K2          10.0
+#define K2          12.0
 
-//#define N_SAMPLES   10000
-//short           sample[ N_SAMPLES ];
+#define SQUELCH     0.0
 
 #define N_SAMPLES   16384
 short           *sample     = (short *)0x2007c000;
@@ -26,7 +25,7 @@ int             out_flag    = 0;
 float           amp;
 unsigned int    count    = 0;
 float           ci  = 1.0;
-float           base_tone;
+float           ref_tone;
 
 #define     SHORT_HIGH  0
 #define     SHORT_LOW   1
@@ -47,6 +46,9 @@ enum Tone_list {
     Tone_Gis,
 };
 
+#define     REFERENCE_TONE  ((float)Tone_C)
+#define     REFERENCE_PITCH 442.0
+
 void init( void );
 void set_in_flag();
 void set_out_flag();
@@ -61,7 +63,9 @@ int main()
     while(1) {
         if ( in_flag ) {
             in_flag = 0;
-            amp = key0 * 2.0;
+            
+            amp = (key0 < SQUELCH) ? 0.0 : key0 * 2.0;
+            
             ai  = distanceSensor.rd();
 
 #if (CONTROL_DIRECTION == SHORT_HIGH)
@@ -83,17 +87,22 @@ int main()
 void init( void )
 {
 #if 1
+    //  sin wave
     for ( int i = 0; i < N_SAMPLES; i++ ) {
         sample[ i ] = (short)(32767.0 * sin( 2 * PI * ((float)i / (float)N_SAMPLES) ));
     }
 #else
+    //  sawtooth wave
     for ( int i = 0; i < N_SAMPLES; i++ ) {
         sample[ i ] = (short)(32767.0 * (float)i / (float)N_SAMPLES);
     }
 #endif
 
-    base_tone   = (442.0 * pow( 2.0, (float)Tone_C / 12.0 )) /K2 * K;
+    ref_tone   = (REFERENCE_PITCH * pow( 2.0, REFERENCE_TONE / 12.0 )) /K2 * K;
+    
     i2c.frequency( 400 * 1000 );
+
+    printf( "output sampling freq = %f kHz\r\n", ((float)(N_SAMPLES / K) * K2) / 1000.0 );
 
     in.attach( &set_in_flag, 1.0 / 100.0 );
     out.attach( &set_out_flag, 1.0 / ((float)(N_SAMPLES / K) * K2) );
@@ -107,6 +116,6 @@ void set_in_flag()
 void set_out_flag()
 {
     ao      = 0.5 + (amp * ((float)sample[ count & 0x3FFF ] / 65536.0));
-    count  += (int)(base_tone * ci);
+    count  += (int)(ref_tone * ci);
     out_flag    = 1;
 }
