@@ -1,7 +1,7 @@
 #include "mbed.h"
 #include "MjGP2Y0E03.h"
 
-DigitalOut  led( LED1 );
+BusOut      leds( LED1, LED2, LED3 );
 DigitalOut  vitalsign( LED4 );
 AnalogIn    key0( p19 );
 AnalogOut   ao( p18 );
@@ -9,7 +9,7 @@ AnalogOut   ao( p18 );
 I2C         i2c( p28, p27 );
 MjGP2Y0E03  distanceSensor(&i2c, 0x80);
 
-#define PI          3.14159265
+#define PI          3.1415926535897932384626433
 #define K           3.0
 #define K2          12.0
 
@@ -21,7 +21,6 @@ short           *sample     = (short *)0x2007c000;
 Ticker          in;
 Ticker          out;
 int             in_flag     = 0;
-int             out_flag    = 0;
 float           amp;
 unsigned int    count    = 0;
 float           ci  = 1.0;
@@ -51,7 +50,7 @@ enum Tone_list {
 
 void init( void );
 void set_in_flag();
-void set_out_flag();
+void data_output();
 
 int main()
 {
@@ -64,8 +63,14 @@ int main()
         if ( in_flag ) {
             in_flag = 0;
 
+            //
+            //  output amplitude
+            //
             amp = (key0 < SQUELCH) ? 0.0 : key0 * 2.0;
 
+            //
+            //  output frequency
+            //
             ai  = distanceSensor.rd();
 
 #if (CONTROL_DIRECTION == SHORT_HIGH)
@@ -73,11 +78,19 @@ int main()
 #else
             ci  = (0.75 + ai * 1.5);
 #endif
-
-            if ( (0.95 < ci) && (ci < 1.05) )
-                led = 1;
-            else
-                led = 0;
+            //
+            //  reference tone indicator
+            //
+            leds    = 0x0;
+            if ( (0.943874 < ci) && (ci < 1.05946) ) {
+                leds    = 0x1;
+            }
+            if ( (0.971532 < ci) && (ci < 1.0293) ) {
+                leds    = 0x3;
+            }
+            if ( (0.985663 < ci) && (ci < 1.01455) ) {
+                leds    = 0x7;
+            }
 
             vitalsign   = (vc++ >> 4) & 0x1;
         }
@@ -111,8 +124,8 @@ float waveform_generator( int i )
     }
     element;
 
-#define REF_AMPLITUDE   1.0  
-    element e[] = {
+#define REF_AMPLITUDE   1.0
+    static element e[] = {
         { 1.0,      REF_AMPLITUDE / 1.0,    0 * PI },
 //        { 2.0,      REF_AMPLITUDE / 2.0,    0 * PI },
         { 3.0,      REF_AMPLITUDE / 3.0,    0 * PI },
@@ -120,8 +133,8 @@ float waveform_generator( int i )
         { 5.0,      REF_AMPLITUDE / 5.0,    0 * PI },
 //        { 6.0,      REF_AMPLITUDE / 4.0,    0 * PI },
         { 7.0,      REF_AMPLITUDE / 7.0,    0 * PI },
-//        { 3.33333,  REF_AMPLITUDE / 2.0,    0 * PI },//  nonintegral harmonics 
-//        { 11.9311,  REF_AMPLITUDE / 2.0,    0 * PI },//  nonintegral harmonics 
+//        { 3.33333,  REF_AMPLITUDE / 2.0,    0 * PI },//  nonintegral harmonics
+//        { 11.9311,  REF_AMPLITUDE / 2.0,    0 * PI },//  nonintegral harmonics
     };
 
     float   f;
@@ -138,18 +151,32 @@ float waveform_generator( int i )
 
 void init( void )
 {
+    //
+    //  prepare waveform table in RAM
+    //
     for ( int i = 0; i < N_SAMPLES; i++ ) {
         sample[ i ] = (short)(32767.0 * waveform_generator( i ));
     }
 
+    //
+    //  set reference tone coefficient
+    //
     ref_tone   = (REFERENCE_PITCH * pow( 2.0, REFERENCE_TONE / 12.0 )) /K2 * K;
 
+    //  I2C clock frequency (option)
     i2c.frequency( 400 * 1000 );
 
-    printf( "output sampling freq = %f kHz\r\n", ((float)(N_SAMPLES / K) * K2) / 1000.0 );
+    //
+    //  set periodic interrupt to sample user inputs
+    //
+    in.attach( &set_in_flag, 1.0 / 200.0 );
 
-    in.attach( &set_in_flag, 1.0 / 100.0 );
-    out.attach( &set_out_flag, 1.0 / ((float)(N_SAMPLES / K) * K2) );
+    //
+    //  set periodic interrupt to output sound data
+    //
+    out.attach( &data_output, 1.0 / ((float)(N_SAMPLES / K) * K2) );
+
+//    printf( "output sampling freq = %f kHz\r\n", ((float)(N_SAMPLES / K) * K2) / 1000.0 );
 }
 
 void set_in_flag()
@@ -157,9 +184,8 @@ void set_in_flag()
     in_flag    = 1;
 }
 
-void set_out_flag()
+void data_output()
 {
     ao      = 0.5 + (amp * ((float)sample[ count & 0x3FFF ] / 65536.0));
     count  += (int)(ref_tone * ci);
-    out_flag    = 1;
 }
