@@ -63,9 +63,9 @@ int main()
     while(1) {
         if ( in_flag ) {
             in_flag = 0;
-            
+
             amp = (key0 < SQUELCH) ? 0.0 : key0 * 2.0;
-            
+
             ai  = distanceSensor.rd();
 
 #if (CONTROL_DIRECTION == SHORT_HIGH)
@@ -84,22 +84,66 @@ int main()
     }
 }
 
-void init( void )
+
+
+float waveform_generator( int i )
 {
-#if 1
-    //  sin wave
-    for ( int i = 0; i < N_SAMPLES; i++ ) {
-        sample[ i ] = (short)(32767.0 * sin( 2 * PI * ((float)i / (float)N_SAMPLES) ));
-    }
-#else
-    //  sawtooth wave
-    for ( int i = 0; i < N_SAMPLES; i++ ) {
-        sample[ i ] = (short)(32767.0 * (float)i / (float)N_SAMPLES);
-    }
+//#define WAVEFORM_SIN
+//#define WAVEFORM_SAWTOOTH
+#define WAVEFORM_CUSTOM_HARMONICS
+
+    float   r;
+
+#ifdef  WAVEFORM_SAWTOOTH
+    r   = (float)i / (float)N_SAMPLES;
 #endif
 
+#ifdef  WAVEFORM_SIN
+    r   = sin( 2.0 * PI * ((float)i / (float)N_SAMPLES) );
+#endif
+
+#ifdef  WAVEFORM_CUSTOM_HARMONICS
+
+    typedef struct  element_st {
+        float   frequency;
+        float   amplitude;
+        float   phase;
+    }
+    element;
+
+#define REF_AMPLITUDE   1.0  
+    element e[] = {
+        { 1.0,      REF_AMPLITUDE / 1.0,    0 * PI },
+//        { 2.0,      REF_AMPLITUDE / 2.0,    0 * PI },
+        { 3.0,      REF_AMPLITUDE / 3.0,    0 * PI },
+//        { 4.0,      REF_AMPLITUDE / 4.0,    0 * PI },
+        { 5.0,      REF_AMPLITUDE / 5.0,    0 * PI },
+//        { 6.0,      REF_AMPLITUDE / 4.0,    0 * PI },
+        { 7.0,      REF_AMPLITUDE / 7.0,    0 * PI },
+//        { 3.33333,  REF_AMPLITUDE / 2.0,    0 * PI },//  nonintegral harmonics 
+//        { 11.9311,  REF_AMPLITUDE / 2.0,    0 * PI },//  nonintegral harmonics 
+    };
+
+    float   f;
+    r   = 0.0;
+
+    for ( int x = 0; x < sizeof( e ) / sizeof( element ); x++ ) {
+        f   = e[ x ].frequency * 2.0 * PI * ((float)i / (float)N_SAMPLES);
+        r  += e[ x ].amplitude * cos( e[ x ].phase ) * sin( f );
+        r  += e[ x ].amplitude * sin( e[ x ].phase ) * cos( f );
+    }
+#endif
+    return ( r );
+}
+
+void init( void )
+{
+    for ( int i = 0; i < N_SAMPLES; i++ ) {
+        sample[ i ] = (short)(32767.0 * waveform_generator( i ));
+    }
+
     ref_tone   = (REFERENCE_PITCH * pow( 2.0, REFERENCE_TONE / 12.0 )) /K2 * K;
-    
+
     i2c.frequency( 400 * 1000 );
 
     printf( "output sampling freq = %f kHz\r\n", ((float)(N_SAMPLES / K) * K2) / 1000.0 );
