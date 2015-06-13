@@ -74,9 +74,9 @@ int main()
             ai  = distanceSensor.rd();
 
 #if (CONTROL_DIRECTION == SHORT_HIGH)
-            ci  = (2.25 - ai * 1.5);
+            ci  = (2.25 - ai * 2.0);
 #else
-            ci  = (0.75 + ai * 1.5);
+            ci  = (0.75 + ai * 2.0);
 #endif
             //
             //  reference tone indicator
@@ -101,9 +101,9 @@ int main()
 
 float waveform_generator( int i )
 {
-//#define WAVEFORM_SIN
+#define WAVEFORM_SIN
 //#define WAVEFORM_SAWTOOTH
-#define WAVEFORM_CUSTOM_HARMONICS
+//#define WAVEFORM_CUSTOM_HARMONICS
 
     float   r;
 
