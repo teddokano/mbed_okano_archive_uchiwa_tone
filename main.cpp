@@ -30,6 +30,8 @@ float           ref_tone;
 #define     SHORT_LOW   1
 #define     CONTROL_DIRECTION   SHORT_LOW
 
+//#define     OPERATION_AID
+
 enum Tone_list {
     Tone_A      = 0,
     Tone_Ais,
@@ -51,6 +53,7 @@ enum Tone_list {
 void init( void );
 void set_in_flag();
 void data_output();
+int tone_indicator( float ci );
 
 int main()
 {
@@ -78,6 +81,10 @@ int main()
 #else
             ci  = (0.75 + ai * 2.0);
 #endif
+
+#ifdef  OPERATION_AID
+            leds    = tone_indicator( ci );
+#else
             //
             //  reference tone indicator
             //
@@ -91,7 +98,7 @@ int main()
             if ( (0.985663 < ci) && (ci < 1.01455) ) {
                 leds    = 0x7;
             }
-
+#endif
             vitalsign   = (vc++ >> 4) & 0x1;
         }
     }
@@ -188,4 +195,29 @@ void data_output()
 {
     ao      = 0.5 + (amp * ((float)sample[ count & 0x3FFF ] / 65536.0));
     count  += (int)(ref_tone * ci);
+}
+
+
+int tone_indicator( float ci )
+{
+    static float   indicator_reference[]    = {
+        1.0,
+        pow( 2.0, 2.0 / 12.0 ),
+        pow( 2.0, 4.0 / 12.0 ),
+        pow( 2.0, 5.0 / 12.0 ),
+        pow( 2.0, 7.0 / 12.0 ),
+        pow( 2.0, 9.0 / 12.0 ),
+        pow( 2.0, 11.0 / 12.0 ),
+    };
+    static float    ratio   = pow( 2.0, 1.0 / 48.0 );
+    int             i;
+
+    ci  = (ci < 1.0) ? ci + 1.0 : ci;
+    ci  = (2.0 < ci) ? ci - 1.0 : ci;
+
+    for ( i = 0; i < sizeof( indicator_reference ) / sizeof( float ); i++ ) {
+        if ( (indicator_reference[ i ] / ratio < ci) && (ci < indicator_reference[ i ] * ratio) )
+            return ( i + 1 );
+    }
+    return ( 0 );
 }
